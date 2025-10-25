@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "XPath Highlighter",
+  "version": "1.0.0",
+  "description": "Automatically highlights DOM elements matching configured XPath selectors when pages load.",
+  "permissions": ["storage"],
+  "options_page": "options.html",
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["contentScript.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
