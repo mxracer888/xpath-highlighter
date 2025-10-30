@@ -1,8 +1,10 @@
-// XPath Highlighter - MVP
-// Loads rules from chrome.storage.sync, then highlights elements matching XPath
-// Simple rule format: [{ pattern: "<all_urls>|domain|regex", matchType: "glob|domain|regex", observe: true|false, xpaths: [{ expr, color, style }] }]
-
+// XPath Highlighter - MVP + capture support
 (function () {
+  // --- small safety polyfill ---
+  if (typeof window.requestIdleCallback !== "function") {
+    window.requestIdleCallback = (cb) => setTimeout(() => cb({ didTimeout:false, timeRemaining:() => 0 }), 50);
+  }
+
   const H_ATTR = "data-xpath-highlighter";
   let rules = [];
 
@@ -15,29 +17,30 @@
         const re = new RegExp(rule.pattern);
         return re.test(url);
       }
-      // default glob-like: <all_urls> or *://*.example.com/*
+      // default "glob-like"
       if (rule.pattern === "<all_urls>") return true;
-      // very simple glob fallback: treat * as wildcard
       const esc = rule.pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
       return new RegExp("^" + esc + "$").test(url);
-    } catch (e) {
-      return false;
-    }
+    } catch (_) { return false; }
   }
 
   function highlightXPath(expr, color, style = "outline") {
-    const res = document.evaluate(expr, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
-    for (let i = 0; i < res.snapshotLength; i++) {
-      const el = res.snapshotItem(i);
-      if (el && el.nodeType === 1) {
-        // tag so we don't re-apply infinitely
-        if (!el.hasAttribute(H_ATTR)) el.setAttribute(H_ATTR, "1");
-        if (style === "boxShadow") {
-          el.style.boxShadow = `0 0 0 3px ${color} inset, 0 0 0 3px ${color}`;
-        } else {
-          el.style.outline = `3px solid ${color}`;
+    try {
+      const res = document.evaluate(expr, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+      for (let i = 0; i < res.snapshotLength; i++) {
+        const el = res.snapshotItem(i);
+        if (el && el.nodeType === 1) {
+          if (!el.hasAttribute(H_ATTR)) el.setAttribute(H_ATTR, "1");
+          if (style === "boxShadow") {
+            el.style.boxShadow = `0 0 0 3px ${color} inset, 0 0 0 3px ${color}`;
+          } else {
+            el.style.outline = `3px solid ${color}`;
+          }
         }
       }
+    } catch (e) {
+      // no-op: invalid XPath or transient DOM
+      // console.debug("XPath highlight error:", e);
     }
   }
 
@@ -53,8 +56,8 @@
 
   function initObserverIfNeeded() {
     const href = location.href;
-    const needsObserve = rules.some(r => urlMatches(r, href) && r.observe);
-    if (!needsObserve) return;
+    const needs = rules.some(r => urlMatches(r, href) && r.observe);
+    if (!needs) return;
     let scheduled = false;
     const mo = new MutationObserver(() => {
       if (scheduled) return;
@@ -67,28 +70,66 @@
     mo.observe(document.documentElement, { childList: true, subtree: true });
   }
 
+  function defaultRules() {
+    return [{
+      pattern: "<all_urls>",
+      matchType: "glob",
+      observe: false,
+      xpaths: [{ expr: "/html/body", color: "#ff00ff", style: "outline" }]
+    }];
+  }
+
+  // Return the first matching element's bounding box for active rules (for capture)
+  function getFirstActiveMatchRect() {
+    const href = location.href;
+    const active = (rules || []).filter(r => urlMatches(r, href));
+    for (const r of active) {
+      for (const x of (r.xpaths || [])) {
+        try {
+          const res = document.evaluate(x.expr, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+          if (res.snapshotLength > 0) {
+            const el = res.snapshotItem(0);
+            if (el && el.nodeType === 1) {
+              const rect = el.getBoundingClientRect();
+              return {
+                left: rect.left + window.scrollX,
+                top: rect.top + window.scrollY,
+                width: rect.width,
+                height: rect.height,
+                dpr: window.devicePixelRatio || 1,
+                expr: x.expr
+              };
+            }
+          }
+        } catch (_) { /* ignore invalid expressions here */ }
+      }
+    }
+    return null;
+  }
+
+  // Message handler for background capture workflow
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg && msg.type === "GET_XPATH_RECT") {
+      try {
+        const rect = getFirstActiveMatchRect();
+        sendResponse({ ok: true, rect, url: location.href });
+      } catch (e) {
+        sendResponse({ ok: false, error: String(e) });
+      }
+      return true; // allow async
+    }
+  });
+
   function boot() {
     chrome.storage.sync.get({ rules: defaultRules() }, data => {
-      rules = Array.isArray(data.rules) ? data.rules : [];
+      rules = Array.isArray(data.rules) ? data.rules : defaultRules();
       applyAll();
       initObserverIfNeeded();
     });
   }
 
-  function defaultRules() {
-    // Default: highlight <body> on all pages in magenta (proof it works)
-    return [{
-      pattern: "<all_urls>",
-      matchType: "glob",
-      observe: false,
-      xpaths: [
-        { expr: "/html/body", color: "#ff00ff", style: "outline" }
-      ]
-    }];
-  }
-
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot);
+    document.addEventListener("DOMContentLoaded", boot, { once: true });
   } else {
     boot();
   }

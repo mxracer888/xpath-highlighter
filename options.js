@@ -3,6 +3,7 @@
   const addBtn = document.getElementById("addRule");
   const saveBtn = document.getElementById("save");
   const statusEl = document.getElementById("status");
+  const webhookInput = document.getElementById("webhookUrl");
 
   function ruleTemplate(rule = {}) {
     const r = {
@@ -34,11 +35,13 @@
       </div>
     `;
 
-    wrapper.querySelector(".remove").addEventListener("click", () => {
-      wrapper.remove();
-    });
-
+    wrapper.querySelector(".remove").addEventListener("click", () => wrapper.remove());
     return wrapper;
+  }
+
+  function render(rules) {
+    rulesContainer.innerHTML = "";
+    rules.forEach(r => rulesContainer.appendChild(ruleTemplate(r)));
   }
 
   function collectRules() {
@@ -61,13 +64,8 @@
     return out;
   }
 
-  function render(rules) {
-    rulesContainer.innerHTML = "";
-    rules.forEach(r => rulesContainer.appendChild(ruleTemplate(r)));
-  }
-
   function load() {
-    chrome.storage.sync.get({ rules: [] }, data => {
+    chrome.storage.sync.get({ rules: [], webhookUrl: "" }, data => {
       const rules = Array.isArray(data.rules) && data.rules.length
         ? data.rules
         : [{
@@ -76,6 +74,7 @@
             observe: false,
             xpaths: [{ expr: "/html/body", color: "#ff00ff", style: "outline" }]
           }];
+      webhookInput.value = data.webhookUrl || "";
       render(rules);
     });
   }
@@ -87,11 +86,12 @@
   saveBtn.addEventListener("click", () => {
     try {
       const rules = collectRules();
-      chrome.storage.sync.set({ rules }, () => {
+      const webhookUrl = webhookInput.value.trim();
+      chrome.storage.sync.set({ rules, webhookUrl }, () => {
         statusEl.textContent = "Saved.";
         setTimeout(() => (statusEl.textContent = ""), 1500);
       });
-    } catch (_) { /* handled in collect */ }
+    } catch (_) { /* invalid JSON already alerted */ }
   });
 
   load();

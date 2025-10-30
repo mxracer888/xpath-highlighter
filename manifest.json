@@ -1,15 +1,20 @@
 {
   "manifest_version": 3,
   "name": "XPath Highlighter",
-  "version": "1.0.0",
-  "description": "Automatically highlights DOM elements matching configured XPath selectors when pages load.",
-  "permissions": ["storage"],
+  "version": "1.1.1",
+  "description": "Highlight + capture XPath matches",
+  "permissions": ["storage", "tabs", "scripting", "activeTab", "notifications"],
   "options_page": "options.html",
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["contentScript.js"],
-      "run_at": "document_idle"
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{
+    "matches": ["<all_urls>"],
+    "js": ["contentScript.js"],
+    "run_at": "document_idle"
+  }],
+  "commands": {
+    "capture-xpath-region": {
+      "suggested_key": { "default": "Alt+Shift+X" },
+      "description": "Capture first matching XPath region and send to n8n"
     }
-  ]
+  }
 }

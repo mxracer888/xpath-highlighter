@@ -12,11 +12,19 @@
   textarea { width: 100%; min-height: 80px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   button { cursor: pointer; }
   .muted { color: #666; font-size: 12px; }
+  #webhookUrl { width: 520px; }
 </style>
 </head>
 <body>
   <h1>XPath Highlighter – Options</h1>
   <p class="muted">Rules run on matching URLs and highlight elements for each XPath. Save to persist across devices.</p>
+
+  <!-- NEW: n8n webhook URL -->
+  <div class="row">
+    <label for="webhookUrl" title="POST target for captures">n8n Webhook URL:</label>
+    <input id="webhookUrl" type="text" placeholder="https://your-n8n.example.com/webhook/XYZ">
+    <span class="muted">Used when you press the hotkey to capture & send.</span>
+  </div>
 
   <div id="rules"></div>
 
@@ -24,6 +32,6 @@
   <button id="save">💾 Save</button>
   <span id="status" class="muted"></span>
 
-<script src="options.js"></script>
+  <script src="options.js"></script>
 </body>
 </html>
